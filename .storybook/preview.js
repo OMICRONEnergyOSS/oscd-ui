@@ -56,6 +56,11 @@ export const parameters = {
       ],
     },
   },
+  docs: {
+    source: {
+      excludeDecorators: true,
+    },
+  },
 };
 
 export const globalTypes = {
@@ -93,7 +98,9 @@ export const decorators = [
 
 const preview = {
   parameters: {
+    ...parameters,
     controls: {
+      ...parameters.controls,
       matchers: {
         color: /(background|color)$/i,
         date: /Date$/i,
