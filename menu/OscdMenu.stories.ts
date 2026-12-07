@@ -5,12 +5,14 @@ import { action } from 'storybook/actions';
 
 import './oscd-menu.js';
 import './oscd-menu-item.js';
+import './oscd-menu-checkbox-item.js';
 import '../list/oscd-list-item.js';
 import '../icon/oscd-icon.js';
 import '../button/oscd-filled-button.js';
 
 import { OscdMenu } from './OscdMenu.js';
 import { OscdMenuItem } from './OscdMenuItem.js';
+import { OscdMenuCheckboxItem } from './OscdMenuCheckboxItem.js';
 import { OscdListItem } from '../list/OscdListItem.js';
 import { OscdIcon } from '../icon/OscdIcon.js';
 import { OscdFilledButton } from '../button/OscdFilledButton.js';
@@ -25,6 +27,7 @@ const meta: Meta = {
     scopedElements: {
       'oscd-menu': OscdMenu,
       'oscd-menu-item': OscdMenuItem,
+      'oscd-menu-checkbox-item': OscdMenuCheckboxItem,
       'oscd-list-item': OscdListItem,
       'oscd-icon': OscdIcon,
       'oscd-filled-button': OscdFilledButton,
@@ -113,6 +116,59 @@ export const MenuWithMixedItems: Story = {
           <oscd-menu-item @click=${() => action('delete')('clicked')}>
             <oscd-icon slot="start">delete</oscd-icon>
             <div slot="headline">Menu Item 3</div>
+          </oscd-menu-item>
+        </oscd-menu>
+      </div>
+    `;
+  },
+};
+
+/** Multiple independently checkable options remain open while they are changed. */
+export const CheckableItems: Story = {
+  args: { open: false, checkableItemOne: true, checkableItemTwo: false },
+  render: argz => {
+    const [_, updateArgs] = useArgs();
+    const updateChecked = (name: string, event: Event) => {
+      if (event.currentTarget instanceof OscdMenuCheckboxItem) {
+        updateArgs({ [name]: event.currentTarget.checked });
+        action('checkable item changed')({
+          item: name,
+          checked: event.currentTarget.checked,
+        });
+      }
+    };
+
+    return html`
+      <div style="position: relative;">
+        <oscd-filled-button
+          id="checks-anchor"
+          @click=${() => updateArgs({ open: !argz['open'] })}
+        >
+          Choose checks
+        </oscd-filled-button>
+        <oscd-menu
+          anchor="checks-anchor"
+          ?open=${argz['open']}
+          @closed=${() => updateArgs({ open: false })}
+        >
+          <oscd-menu-checkbox-item
+            keep-open
+            .checked=${argz['checkableItemOne']}
+            @change=${(event: Event) => updateChecked('checkableItemOne', event)}
+          >
+            <span slot="headline">Checkable Item 1</span>
+          </oscd-menu-checkbox-item>
+          <oscd-menu-checkbox-item
+            keep-open
+            .checked=${argz['checkableItemTwo']}
+            @change=${(event: Event) => updateChecked('checkableItemTwo', event)}
+          >
+            <span slot="headline">Checkable Item 2</span>
+          </oscd-menu-checkbox-item>
+          <oscd-menu-item
+            @click=${() => action('Non-Checkable Item')('clicked')}
+          >
+            <span slot="headline">Non-Checkable Item</span>
           </oscd-menu-item>
         </oscd-menu>
       </div>
