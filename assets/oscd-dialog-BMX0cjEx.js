@@ -1,1 +1,0 @@
-import{n as e}from"./rolldown-runtime-sJBDdmOt.js";import{n as t,t as n}from"./OscdDialog-DbS750Gm.js";function r(){return(r=e((()=>{t(),customElements.define(`oscd-dialog`,n)})))()}export{r as t};
