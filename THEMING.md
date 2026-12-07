@@ -46,6 +46,58 @@ See the supported `@cssprop` overrides in the
 [component manifest](./custom-elements.json) or
 [Storybook docs](https://omicronenergyoss.github.io/oscd-ui/?path=/docs/open-scd-overview--docs).
 
+## Split buttons
+
+`oscd-outlined-split-button` and `oscd-filled-split-button` share the same slots,
+properties, events and CSS parts. Each inherits its variant's existing Material
+button and icon-button tokens, plus the menu tokens.
+These additional tokens coordinate the button halves:
+
+| Token                                  | Purpose                                                 | Default                                                                                     |
+| -------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `--oscd-split-button-container-height` | Height of both halves                                   | Each half's Material height token (40px)                                                    |
+| `--oscd-split-button-container-shape`  | Outer corner radius; the inner join stays square        | Each half's Material corner tokens                                                          |
+| `--oscd-split-button-menu-icon-size`   | Size of the dropdown icon                               | Material icon-button icon-size token (24px)                                                 |
+| `--oscd-split-button-divider-color`    | Filled-only inset divider color; `transparent` hides it | Icon foreground at 30% opacity, using the disabled foreground when the dropdown is disabled |
+
+The filled variant has a decorative 1px divider inset by 20% of the dropdown's
+height at each end. It does not change hit areas or button dimensions.
+In forced-colors mode it uses system button/disabled text colors.
+
+Use the `menu-icon` slot to replace the default arrow with a decorative icon.
+The trigger's accessible name still comes from `menu-label`, not from the icon.
+The default slot and `icon` slot supply the primary button's content and icon.
+
+```html
+<oscd-outlined-split-button
+  menu-label="Choose options"
+  style="--oscd-split-button-container-height: 48px; --oscd-split-button-container-shape: 12px;"
+>
+  Run action
+  <oscd-icon slot="menu-icon">more_vert</oscd-icon>
+  <oscd-menu-checkbox-item slot="menu-item" keep-open>
+    <span slot="headline">Checkable Item</span>
+  </oscd-menu-checkbox-item>
+</oscd-outlined-split-button>
+```
+
+The `primary-button` and `menu-button` CSS parts expose the two button hosts.
+The `menu` part supports sizing constraints such as `min-width`, `max-width`,
+and `max-height`. By default, the menu is content-sized with a minimum width
+matching the entire split button (and no less than the menu's 112px minimum).
+Long labels can make it wider. The minimum follows changes to the button's size.
+Override `min-width` to allow a narrower menu; set both constraints for an exact
+width:
+
+```css
+oscd-outlined-split-button::part(menu) {
+  min-width: 180px;
+  max-width: 180px;
+}
+```
+
+Register the component classes in the rendering host's scoped registry as usual.
+
 ## Opt-in Lit mappings
 
 Place the mappings first in the shell/plugin root's `static styles`:
@@ -86,34 +138,34 @@ this is not the full MD3 scheme. Palette slot meanings are defined in oscd-api.
 
 | `--md-sys-color-*` role     | `--oscd-theme-*` slot | Solarized default | Foreground/background relationship                           |
 | --------------------------- | --------------------- | ----------------- | ------------------------------------------------------------ |
-| `error`                     | `error`               | `#dc322f`          | Accent on surfaces; not a background by itself               |
-| `error-container`           | `base2`               | `#eee8d5`          | With `on-error-container`; no dedicated error-container slot |
-| `inverse-on-surface`        | `base3`               | `#fdf6e3`          | On `inverse-surface`                                         |
-| `inverse-surface`           | `base03`              | `#002b36`          | With `inverse-on-surface`                                    |
-| `on-error`                  | `base3`               | `#fdf6e3`          | On `error`                                                   |
-| `on-error-container`        | `base00`              | `#657b83`          | On `error-container`                                         |
-| `on-primary`                | `base3`               | `#fdf6e3`          | On `primary`                                                 |
-| `on-primary-container`      | `base00`              | `#657b83`          | On `primary-container`                                       |
-| `on-secondary`              | `base3`               | `#fdf6e3`          | On `secondary`; used by shell                                |
-| `on-secondary-container`    | `base00`              | `#657b83`          | On `secondary-container`                                     |
-| `on-surface`                | `base00`              | `#657b83`          | On `surface` and its containers                              |
-| `on-surface-variant`        | `base0`               | `#839496`          | On surfaces; subdued foreground                              |
-| `on-tertiary-container`     | `base00`              | `#657b83`          | On `tertiary-container`                                      |
-| `outline`                   | `base01`              | `#586e75`          | Borders on surfaces                                          |
-| `outline-variant`           | `base1`               | `#93a1a1`          | Subtle dividers on surfaces                                  |
-| `primary`                   | `primary`             | `#2aa198`          | With `on-primary`                                            |
-| `primary-container`         | `base2`               | `#eee8d5`          | With `on-primary-container`                                  |
-| `scrim`                     | —                     | `#000`             | Black, independent of palette                                |
-| `secondary`                 | `secondary`           | `#6c71c4`          | Accent; pairs with `on-secondary`                            |
-| `secondary-container`       | `base2`               | `#eee8d5`          | With `on-secondary-container`                                |
-| `shadow`                    | —                     | `#000`             | Black, independent of palette                                |
-| `surface`                   | `base3`               | `#fdf6e3`          | With `on-surface`                                            |
-| `surface-container`         | `base2`               | `#eee8d5`          | With `on-surface`                                            |
-| `surface-container-high`    | `base2`               | `#eee8d5`          | With `on-surface`                                            |
-| `surface-container-highest` | `base2`               | `#eee8d5`          | With `on-surface`                                            |
-| `surface-container-low`     | `base3`               | `#fdf6e3`          | With `on-surface`                                            |
-| `tertiary`                  | `secondary`           | `#6c71c4`          | Secondary accent reused; no distinct tertiary slot           |
-| `tertiary-container`        | `base2`               | `#eee8d5`          | With `on-tertiary-container`                                 |
+| `error`                     | `error`               | `#dc322f`         | Accent on surfaces; not a background by itself               |
+| `error-container`           | `base2`               | `#eee8d5`         | With `on-error-container`; no dedicated error-container slot |
+| `inverse-on-surface`        | `base3`               | `#fdf6e3`         | On `inverse-surface`                                         |
+| `inverse-surface`           | `base03`              | `#002b36`         | With `inverse-on-surface`                                    |
+| `on-error`                  | `base3`               | `#fdf6e3`         | On `error`                                                   |
+| `on-error-container`        | `base00`              | `#657b83`         | On `error-container`                                         |
+| `on-primary`                | `base3`               | `#fdf6e3`         | On `primary`                                                 |
+| `on-primary-container`      | `base00`              | `#657b83`         | On `primary-container`                                       |
+| `on-secondary`              | `base3`               | `#fdf6e3`         | On `secondary`; used by shell                                |
+| `on-secondary-container`    | `base00`              | `#657b83`         | On `secondary-container`                                     |
+| `on-surface`                | `base00`              | `#657b83`         | On `surface` and its containers                              |
+| `on-surface-variant`        | `base0`               | `#839496`         | On surfaces; subdued foreground                              |
+| `on-tertiary-container`     | `base00`              | `#657b83`         | On `tertiary-container`                                      |
+| `outline`                   | `base01`              | `#586e75`         | Borders on surfaces                                          |
+| `outline-variant`           | `base1`               | `#93a1a1`         | Subtle dividers on surfaces                                  |
+| `primary`                   | `primary`             | `#2aa198`         | With `on-primary`                                            |
+| `primary-container`         | `base2`               | `#eee8d5`         | With `on-primary-container`                                  |
+| `scrim`                     | —                     | `#000`            | Black, independent of palette                                |
+| `secondary`                 | `secondary`           | `#6c71c4`         | Accent; pairs with `on-secondary`                            |
+| `secondary-container`       | `base2`               | `#eee8d5`         | With `on-secondary-container`                                |
+| `shadow`                    | —                     | `#000`            | Black, independent of palette                                |
+| `surface`                   | `base3`               | `#fdf6e3`         | With `on-surface`                                            |
+| `surface-container`         | `base2`               | `#eee8d5`         | With `on-surface`                                            |
+| `surface-container-high`    | `base2`               | `#eee8d5`         | With `on-surface`                                            |
+| `surface-container-highest` | `base2`               | `#eee8d5`         | With `on-surface`                                            |
+| `surface-container-low`     | `base3`               | `#fdf6e3`         | With `on-surface`                                            |
+| `tertiary`                  | `secondary`           | `#6c71c4`         | Secondary accent reused; no distinct tertiary slot           |
+| `tertiary-container`        | `base2`               | `#eee8d5`         | With `on-tertiary-container`                                 |
 
 With fewer tonal steps than MD3, several containers share `base2` and
 `tertiary` reuses `secondary`. `scrim` and `shadow` stay black even in dark
