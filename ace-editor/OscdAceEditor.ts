@@ -68,6 +68,8 @@ export type { AceSettingsMenuModule, AceEditorWithSettingsMenu };
  * `validator` optionally returns an error message or null. No SCL/schema
  * validation is performed by default. `toolbar` enables the top toolbar.
  * The `toolbar-actions` slot accepts additional actions at the toolbar's end.
+ * `format()` formats the whole buffer and notifies consumers synchronously;
+ * `format({ selection: true })` prefers selected XML, like the Format toolbar action.
  *
  * @event {CustomEvent<string>} change Fired on user edits, with text in detail.
  * Retained for compatibility; this is not a blur event.
@@ -141,6 +143,43 @@ export class OscdAceEditor extends ScopedElementsMixin(AceEditor) {
     this.value = '';
   }
 
+  format(options: { selection?: boolean } = {}): void {
+    const editor = this.editor;
+    if (editor === undefined || this.value.trim() === '') {
+      return;
+    }
+    const selection = options.selection ? editor.getSelectedText() : '';
+    const source = selection || this.value;
+    const range = editor.getSelectionRange();
+    const initialIndent = selection
+      ? (editor.session.getLine(range.start.row).match(/^\s*/)?.[0] ?? '')
+      : '';
+    let indent = '';
+    const nodes = source
+      .trim()
+      .replace(/^</, '')
+      .replace(/>$/, '')
+      .split(/>\s*</);
+    const formatted = nodes
+      .map(node => {
+        if (/^\/\w/.test(node)) {
+          indent = indent.slice(1);
+        }
+        const line = `${initialIndent}${indent}<${node}>`;
+        if (/^<?\w[^>]*[^/]$/.test(node)) {
+          indent += '\t';
+        }
+        return line;
+      })
+      .join('\n');
+    if (selection) {
+      editor.session.replace(range, formatted);
+    } else {
+      this.value = formatted + '\n';
+      this.notifyInput();
+    }
+  }
+
   private handleAceChange(event: CustomEvent<string>): void {
     if (
       typeof event.detail !== 'string' ||
@@ -178,40 +217,7 @@ export class OscdAceEditor extends ScopedElementsMixin(AceEditor) {
   }
 
   private handleFormat(): void {
-    const editor = this.editor;
-    if (editor === undefined || this.value.trim() === '') {
-      return;
-    }
-    const selection = editor.getSelectedText();
-    const source = selection || this.value;
-    const range = editor.getSelectionRange();
-    const initialIndent = selection
-      ? (editor.session.getLine(range.start.row).match(/^\s*/)?.[0] ?? '')
-      : '';
-    let indent = '';
-    const nodes = source
-      .trim()
-      .replace(/^</, '')
-      .replace(/>$/, '')
-      .split(/>\s*</);
-    const formatted = nodes
-      .map(node => {
-        if (/^\/\w/.test(node)) {
-          indent = indent.slice(1);
-        }
-        const line = `${initialIndent}${indent}<${node}>`;
-        if (/^<?\w[^>]*[^/]$/.test(node)) {
-          indent += '\t';
-        }
-        return line;
-      })
-      .join('\n');
-    if (selection) {
-      editor.session.replace(range, formatted);
-    } else {
-      this.value = formatted + '\n';
-      this.notifyInput();
-    }
+    this.format({ selection: true });
   }
 
   private notifyInput(): void {

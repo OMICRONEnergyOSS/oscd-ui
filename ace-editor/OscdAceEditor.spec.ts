@@ -148,6 +148,46 @@ describe('oscd-ace-editor', () => {
     expect(changes).to.equal(1);
   });
 
+  it('formats the complete buffer through its public API despite a selection', () => {
+    oscdAceEditor.value = '<example><item/><other/></example>';
+    oscdAceEditor.editor!.find('item');
+    let changes = 0;
+    let changedText = '';
+    oscdAceEditor.addEventListener('change', event => {
+      changes += 1;
+      if (event instanceof CustomEvent) {
+        changedText = event.detail;
+      }
+    });
+
+    oscdAceEditor.format();
+
+    expect(oscdAceEditor.value).to.equal(
+      '<example>\n\t<item/>\n\t<other/>\n</example>\n',
+    );
+    expect(changes).to.equal(1);
+    expect(changedText).to.equal(oscdAceEditor.value);
+  });
+
+  it('keeps toolbar formatting limited to selected XML when present', async () => {
+    oscdAceEditor.toolbar = true;
+    await oscdAceEditor.updateComplete;
+    oscdAceEditor.value =
+      '<example><group><item/></group><untouched/></example>';
+    oscdAceEditor.editor!.find('<group><item/></group>');
+    const action = Array.from(
+      oscdAceEditor.shadowRoot!.querySelectorAll('oscd-outlined-icon-button'),
+    ).find(button => button.ariaLabel === 'Format XML')!;
+
+    action.click();
+
+    await waitUntil(
+      () =>
+        oscdAceEditor.value ===
+        '<example><group>\n\t<item/>\n</group><untouched/></example>',
+    );
+  });
+
   it('avoids overflow at wide widths before and after toggling the toolbar', async () => {
     oscdAceEditor.style.width = '900px';
     oscdAceEditor.toolbar = true;
