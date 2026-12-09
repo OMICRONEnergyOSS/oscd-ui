@@ -17,8 +17,16 @@ import { OscdTreeItem } from '../OscdTreeItem.js';
 
 /**
  * Selection behavior for `oscd-tree`.
+ *
+ * - `'none'` disables selection.
+ * - `'single'` highlights one selected row.
+ * - `'multiple'` shows checkboxes for multiple selection.
+ * - `'multiple-highlight'` uses extended selection without checkboxes:
+ *   click selects one row, Ctrl/Cmd-click toggles an individual row, and
+ *   Shift-click selects a contiguous range.
  */
-export type TreeSelectionMode = 'none' | 'single' | 'multiple';
+export type TreeSelectionMode =
+  'none' | 'single' | 'multiple' | 'multiple-highlight';
 
 /**
  * Placement of the expand/collapse toggle within a tree row.
@@ -250,7 +258,9 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
   isDisabled?: (node: T) => boolean;
 
   /**
-   * Selection behavior.
+   * Selection behavior. `'multiple-highlight'` enables extended selection
+   * without checkboxes: plain click selects one row, Ctrl/Cmd-click toggles an
+   * individual row, and Shift-click selects a contiguous range.
    */
   @property()
   selectionMode: TreeSelectionMode = 'none';
@@ -294,6 +304,8 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
    */
   @property({ type: Boolean, attribute: 'scroll-active-into-view' })
   scrollActiveIntoView = true;
+
+  private selectionAnchorId: string | null = null;
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -371,7 +383,7 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
     );
   }
 
-  private visibleRows(): VisibleTreeNode<T>[] {
+  private treeRows(visibleOnly: boolean): VisibleTreeNode<T>[] {
     const expandedIds = new Set(this.expandedIds);
     const rows: VisibleTreeNode<T>[] = [];
 
@@ -399,7 +411,7 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
           ariaSetSize,
         });
 
-        if (expandedIds.has(id) && node.children) {
+        if (node.children && (!visibleOnly || expandedIds.has(id))) {
           walk(
             node.children as T[],
             level + 1,
@@ -413,6 +425,14 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
     walk(this.data, 1, [], []);
 
     return rows;
+  }
+
+  private visibleRows(): VisibleTreeNode<T>[] {
+    return this.treeRows(true);
+  }
+
+  private allRows(): VisibleTreeNode<T>[] {
+    return this.treeRows(false);
   }
 
   private navigableRows(): VisibleTreeNode<T>[] {
@@ -453,6 +473,10 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
 
   private isRowDisabled(row: VisibleTreeNode<T>): boolean {
     return this.isDisabled ? this.isDisabled(row.node) : false;
+  }
+
+  private isRowSelectableAndEnabled(row: VisibleTreeNode<T>): boolean {
+    return !this.isRowDisabled(row) && this.isRowSelectable(row);
   }
 
   private setExpandedIds(expandedIds: string[]): void {
@@ -522,11 +546,7 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
   }
 
   private toggleSelection(row: VisibleTreeNode<T>): void {
-    if (
-      this.selectionMode === 'none' ||
-      this.isRowDisabled(row) ||
-      !this.isRowSelectable(row)
-    ) {
+    if (this.selectionMode === 'none' || !this.isRowSelectableAndEnabled(row)) {
       return;
     }
 
@@ -542,6 +562,102 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
         : [...this.selectedIds, row.id],
       row.node,
     );
+    if (this.selectionMode === 'multiple-highlight' && !selected) {
+      this.selectionAnchorId = row.id;
+    }
+  }
+
+  private selectRange(
+    targetRow: VisibleTreeNode<T>,
+    rows: VisibleTreeNode<T>[],
+  ): void {
+    if (!this.isRowSelectableAndEnabled(targetRow)) {
+      return;
+    }
+
+    const anchorIndex = rows.findIndex(
+      row => row.id === this.selectionAnchorId,
+    );
+    const targetIndex = rows.findIndex(row => row.id === targetRow.id);
+    const anchorRow = rows[anchorIndex];
+
+    if (
+      anchorIndex < 0 ||
+      targetIndex < 0 ||
+      !anchorRow ||
+      !this.isRowSelectableAndEnabled(anchorRow)
+    ) {
+      this.selectionAnchorId = targetRow.id;
+      this.setSelectedIds([targetRow.id], targetRow.node);
+      return;
+    }
+
+    const start = Math.min(anchorIndex, targetIndex);
+    const end = Math.max(anchorIndex, targetIndex);
+    const selectedRows = rows
+      .slice(start, end + 1)
+      .filter(row => this.isRowSelectableAndEnabled(row));
+    this.setSelectedIds(
+      selectedRows.map(row => row.id),
+      targetRow.node,
+    );
+  }
+
+  private selectAllRows(): void {
+    const rows = this.allRows().filter(row =>
+      this.isRowSelectableAndEnabled(row),
+    );
+    const firstRow = rows[0];
+    if (!firstRow) {
+      return;
+    }
+
+    const selectedIds = rows.map(row => row.id);
+    if (
+      selectedIds.length === this.selectedIds.length &&
+      selectedIds.every(id => this.selectedIds.includes(id))
+    ) {
+      return;
+    }
+
+    const targetRow = rows.find(row => row.id === this.activeId) ?? firstRow;
+    this.setSelectedIds(selectedIds, targetRow.node);
+  }
+
+  private handleSelectAllKeyDown(event: KeyboardEvent): boolean {
+    if (
+      this.selectionMode !== 'multiple-highlight' ||
+      (!event.ctrlKey && !event.metaKey) ||
+      event.key.toLowerCase() !== 'a'
+    ) {
+      return false;
+    }
+
+    event.preventDefault();
+    this.selectAllRows();
+    return true;
+  }
+
+  private handleHighlightRowClick(
+    row: VisibleTreeNode<T>,
+    event: MouseEvent,
+  ): void {
+    if (!this.isRowSelectableAndEnabled(row)) {
+      return;
+    }
+
+    if (event.ctrlKey || event.metaKey) {
+      this.toggleSelection(row);
+      return;
+    }
+
+    if (event.shiftKey) {
+      this.selectRange(row, this.visibleRows());
+      return;
+    }
+
+    this.selectionAnchorId = row.id;
+    this.setSelectedIds([row.id], row.node);
   }
 
   private activateRow(row: VisibleTreeNode<T>): void {
@@ -557,6 +673,11 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
 
     this.activateRow(row);
 
+    if (this.selectionMode === 'multiple-highlight') {
+      this.handleHighlightRowClick(row, event);
+      return;
+    }
+
     if (childState(row.node) !== 'leaf') {
       this.toggleExpansion(row);
       return;
@@ -567,6 +688,10 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
 
   private handleTreeKeyDown = (event: KeyboardEvent): void => {
     if (event.target !== this) {
+      return;
+    }
+
+    if (this.handleSelectAllKeyDown(event)) {
       return;
     }
 
@@ -610,6 +735,13 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
 
   private handleKeyDown(row: VisibleTreeNode<T>, event: KeyboardEvent): void {
     event.stopPropagation();
+    if (
+      event.target === event.currentTarget &&
+      this.handleSelectAllKeyDown(event)
+    ) {
+      return;
+    }
+
     const rows = this.navigableRows();
     const rowIndex = rows.findIndex(candidate => candidate.id === row.id);
 
@@ -645,7 +777,11 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
         break;
       case ' ':
         event.preventDefault();
-        this.toggleSelection(row);
+        if (this.selectionMode === 'multiple-highlight' && event.shiftKey) {
+          this.selectRange(row, this.visibleRows());
+        } else {
+          this.toggleSelection(row);
+        }
         break;
       default:
         break;
@@ -868,8 +1004,16 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
 
   override render(): TemplateResult {
     const rows = this.visibleRows();
+    const isMultiselectable =
+      this.selectionMode === 'multiple' ||
+      this.selectionMode === 'multiple-highlight';
 
-    return html`<div part="tree" class="tree" role="tree">
+    return html`<div
+      part="tree"
+      class="tree"
+      role="tree"
+      aria-multiselectable=${isMultiselectable ? 'true' : nothing}
+    >
       ${rows.map(row => this.renderRow(row))}
     </div>`;
   }
@@ -948,7 +1092,8 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
       cursor: default;
     }
 
-    .row[data-selection-mode='single'][data-selected='true'] {
+    .row[data-selection-mode='single'][data-selected='true'],
+    .row[data-selection-mode='multiple-highlight'][data-selected='true'] {
       color: var(
         --oscd-tree-row-selected-text-color,
         var(--md-sys-color-on-primary, #fff)
@@ -960,6 +1105,9 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
     }
 
     .row[data-selection-mode='single'][data-selected='true']:hover:not(
+        [data-disabled='true']
+      ),
+    .row[data-selection-mode='multiple-highlight'][data-selected='true']:hover:not(
         [data-disabled='true']
       ) {
       background: var(
@@ -982,7 +1130,9 @@ export class Tree<T extends TreeNode = TreeNode> extends ScopedElementsMixin(
      * pairing while still showing the active outline.
      */
     :host(:focus-within)
-      .row[data-selection-mode='single'][data-selected='true'][data-active='true'] {
+      .row[data-selection-mode='single'][data-selected='true'][data-active='true'],
+    :host(:focus-within)
+      .row[data-selection-mode='multiple-highlight'][data-selected='true'][data-active='true'] {
       color: var(
         --oscd-tree-row-selected-text-color,
         var(--md-sys-color-on-primary, #fff)

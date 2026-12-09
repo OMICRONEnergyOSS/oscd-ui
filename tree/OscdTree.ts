@@ -28,6 +28,59 @@ declare global {
  * accessibility attributes. `renderItem` only supplies the content rendered
  * inside each row frame.
  *
+ * `selectionMode` controls selection behavior:
+ *
+ * - `'none'` disables selection.
+ * - `'single'` highlights one selected row.
+ * - `'multiple'` shows checkboxes for multiple selection.
+ * - `'multiple-highlight'` uses extended selection without checkboxes. Plain
+ *   click selects one row, Ctrl/Cmd-click toggles an individual row, and
+ *   Shift-click selects a contiguous range of visible rows. In this mode a
+ *   branch row click selects the branch; use its chevron or arrow keys to
+ *   expand/collapse it.
+ *
+ * ## Keyboard navigation
+ *
+ * Focus and selection are independent in every mode: navigating changes
+ * `activeId`, not `selectedIds`. Up/Down and Home/End operate on visible,
+ * enabled rows; nonselectable rows can still receive focus.
+ *
+ * | Key | Behavior |
+ * | --- | --- |
+ * | ArrowDown / ArrowUp | Focus the next / previous visible, enabled row. |
+ * | Home / End | Focus the first / last visible, enabled row. |
+ * | ArrowRight | Expand the focused branch; if already expanded, focus its first enabled child when available. |
+ * | ArrowLeft | Collapse the focused branch; otherwise focus its parent when present. |
+ * | Enter / Space | Select the focused row according to `selectionMode` (see below). |
+ *
+ * Enter and Space do nothing in `'none'`, select one row in `'single'`,
+ * and toggle the row in `'multiple'` and `'multiple-highlight'`. Disabled
+ * or nonselectable rows cannot be selected. These keys can select branches
+ * as well as leaves; Enter selects rather than activating a separate action.
+ *
+ * Tab and Shift+Tab follow normal browser focus order and are not trapped.
+ * The tree host is focusable, as is the active row. When focus enters the host
+ * with an `activeId`, it moves to that row on the next component update.
+ * Without an active row, ArrowDown / ArrowUp enter at the first / last
+ * enabled row; Home / End also establish an active row. ArrowLeft,
+ * ArrowRight, and Space apply once a row has focus.
+ *
+ * ArrowUp at the first row and ArrowDown at the last row leave focus in
+ * place and emit `navigation-boundary`, with `detail.direction` equal to
+ * `'first'` or `'last'`. Consumers can handle this event directly on the
+ * tree to move focus between adjacent trees; there is no automatic wrapping.
+ *
+ * ### Additional highlighted multi-select shortcuts
+ *
+ * In `'multiple-highlight'`, Shift+Space replaces selection with the visible,
+ * inclusive range from the most recently selected anchor to the focused row.
+ * Disabled and nonselectable rows are excluded. If the anchor is no longer
+ * visible or selectable, only the focused row is selected and becomes the
+ * anchor. Ctrl+A or Cmd+A selects all selectable, enabled nodes in the tree
+ * data, including collapsed but loaded descendants.
+ *
+ * ## Row presentation
+ *
  * The expand/collapse toggle is customizable: `collapseIcon` and `expandIcon`
  * override the icon names (defaults `chevron_right` / `expand_more`), and
  * `togglePosition` places the toggle either `'leading'` (default) or
@@ -107,6 +160,7 @@ declare global {
  * @fires node-expand - Cancelable event fired before a row expands.
  * @fires node-collapse - Fired after a row collapses.
  * @fires node-toggle - Fired after a row expansion state toggles.
+ * @fires navigation-boundary - Fired when ArrowUp/ArrowDown reaches the first/last row; detail.direction is 'first'/'last'.
  *
  * @tagname oscd-tree
  */

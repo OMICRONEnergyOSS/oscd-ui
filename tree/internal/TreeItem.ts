@@ -212,6 +212,14 @@ export class TreeItem extends LitElement {
       );
     }
 
+    :host([selected]) ::slotted([slot='start']) {
+      color: var(--md-list-item-leading-icon-color, currentColor);
+    }
+
+    :host([selected]) ::slotted([slot='end']) {
+      color: var(--md-list-item-trailing-icon-color, currentColor);
+    }
+
     ::slotted([slot='end']) {
       margin-inline-start: var(--oscd-tree-item-gap, 16px);
       color: var(

@@ -25,6 +25,33 @@ const rowToggleIcon = (el: OscdTree): string | undefined => {
   return icon?.textContent?.trim();
 };
 
+describe('oscd-tree selected icon contrast', () => {
+  for (const selectionMode of ['single', 'multiple-highlight']) {
+    it(`matches the selected row foreground in ${selectionMode} mode`, async () => {
+      const el = await fixture<OscdTree>(
+        html`<oscd-tree
+          .data=${data}
+          .selectedIds=${['a']}
+          selectionMode=${selectionMode}
+          .renderItem=${({ node, selected }: TreeRenderContext<Node>) =>
+            html`<oscd-tree-item ?selected=${selected}>
+              <oscd-icon slot="start">article</oscd-icon>
+              <span slot="headline">${node.label}</span>
+            </oscd-tree-item>`}
+        ></oscd-tree>`,
+      );
+      const row = el.renderRoot.querySelector<HTMLElement>('.row');
+      const icon = row?.querySelector('oscd-icon[slot="start"]');
+      if (row === null || icon === undefined || icon === null) {
+        throw new Error('Missing selected row or leading icon');
+      }
+      expect(getComputedStyle(icon).color).to.equal(
+        getComputedStyle(row).color,
+      );
+    });
+  }
+});
+
 describe('oscd-tree toggle customization', () => {
   it('exposes and renders the controlled active row', async () => {
     const el = await fixture<OscdTree>(
@@ -281,6 +308,192 @@ describe('oscd-tree active navigation', () => {
     expect(el.selectedIds).to.deep.equal(['branch']);
     expect(selectionEvents).to.equal(1);
     expect(activationEvents).to.equal(0);
+  });
+});
+
+describe('oscd-tree highlighted multi-selection', () => {
+  const selectionData: Node[] = [
+    {
+      id: 'group',
+      label: 'Group',
+      children: [
+        { id: 'first', label: 'First', children: [] },
+        { id: 'disabled', label: 'Disabled', children: [] },
+        { id: 'skipped', label: 'Skipped', children: [] },
+        { id: 'last', label: 'Last', children: [] },
+      ],
+    },
+    { id: 'other', label: 'Other', children: [] },
+  ];
+
+  const clickRow = (
+    el: OscdTree,
+    label: string,
+    options: MouseEventInit = {},
+  ): void => {
+    const row = Array.from(
+      el.renderRoot.querySelectorAll<HTMLElement>('.row'),
+    ).find(candidate => candidate.getAttribute('aria-label') === label);
+    if (!row) {
+      throw new Error(`Missing tree row: ${label}`);
+    }
+
+    row.dispatchEvent(new MouseEvent('click', { bubbles: true, ...options }));
+  };
+
+  const keydown = (
+    target: EventTarget,
+    key: string,
+    options: KeyboardEventInit = {},
+  ): void => {
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, ...options }),
+    );
+  };
+
+  it('selects branch rows without expanding them and leaves the toggle functional', async () => {
+    const el = await fixture<OscdTree>(
+      html`<oscd-tree
+        .data=${selectionData}
+        selectionMode="multiple-highlight"
+      ></oscd-tree>`,
+    );
+
+    clickRow(el, 'Group');
+    await el.updateComplete;
+
+    expect(el.selectedIds).to.deep.equal(['group']);
+    expect(el.expandedIds).to.deep.equal([]);
+    expect(
+      el.renderRoot
+        .querySelector('[role="tree"]')
+        ?.getAttribute('aria-multiselectable'),
+    ).to.equal('true');
+
+    const toggle = el.renderRoot.querySelector<HTMLButtonElement>(
+      '.row[aria-label="Group"] .toggle',
+    );
+    if (!toggle) {
+      throw new Error('Missing branch expansion toggle');
+    }
+    toggle.click();
+    await el.updateComplete;
+
+    expect(el.expandedIds).to.deep.equal(['group']);
+    expect(el.selectedIds).to.deep.equal(['group']);
+  });
+
+  it('keeps existing branch click-to-expand behavior in other modes', async () => {
+    const el = await fixture<OscdTree>(
+      html`<oscd-tree
+        .data=${selectionData}
+        selectionMode="single"
+      ></oscd-tree>`,
+    );
+
+    clickRow(el, 'Group');
+    await el.updateComplete;
+
+    expect(el.expandedIds).to.deep.equal(['group']);
+    expect(el.selectedIds).to.deep.equal([]);
+  });
+
+  it('uses conventional plain, Shift, Ctrl, and Command click selection', async () => {
+    const el = await fixture<OscdTree>(
+      html`<oscd-tree
+        .data=${selectionData}
+        .expandedIds=${['group']}
+        selectionMode="multiple-highlight"
+        .isDisabled=${(node: Node) => node.id === 'disabled'}
+        .isSelectable=${(node: Node) => node.id !== 'skipped'}
+      ></oscd-tree>`,
+    );
+
+    clickRow(el, 'First');
+    expect(el.selectedIds).to.deep.equal(['first']);
+
+    clickRow(el, 'Last', { shiftKey: true });
+    expect(el.selectedIds).to.deep.equal(['first', 'last']);
+
+    clickRow(el, 'Other', { ctrlKey: true });
+    expect(el.selectedIds).to.deep.equal(['first', 'last', 'other']);
+
+    clickRow(el, 'First', { metaKey: true });
+    expect(el.selectedIds).to.deep.equal(['last', 'other']);
+
+    clickRow(el, 'Last', { ctrlKey: true });
+    expect(el.selectedIds).to.deep.equal(['other']);
+  });
+
+  it('uses only visible rows for Shift ranges and falls back when the anchor is hidden', async () => {
+    const el = await fixture<OscdTree>(
+      html`<oscd-tree
+        .data=${selectionData}
+        .expandedIds=${['group']}
+        selectionMode="multiple-highlight"
+      ></oscd-tree>`,
+    );
+
+    clickRow(el, 'First');
+    el.expandedIds = [];
+    await el.updateComplete;
+    expect(el.selectedIds).to.deep.equal(['first']);
+
+    clickRow(el, 'Other', { shiftKey: true });
+    expect(el.selectedIds).to.deep.equal(['other']);
+  });
+
+  it('uses APG keyboard selection and selects collapsed loaded nodes with Ctrl+A', async () => {
+    const el = await fixture<OscdTree>(
+      html`<oscd-tree
+        .data=${selectionData}
+        selectionMode="multiple-highlight"
+        .isDisabled=${(node: Node) => node.id === 'disabled'}
+        .isSelectable=${(node: Node) => node.id !== 'skipped'}
+      ></oscd-tree>`,
+    );
+
+    keydown(el, 'a', { ctrlKey: true });
+    expect(el.selectedIds).to.deep.equal(['group', 'first', 'last', 'other']);
+
+    el.expandedIds = ['group'];
+    el.activeId = 'first';
+    await el.updateComplete;
+    const firstRow = el.renderRoot.querySelector<HTMLElement>(
+      '.row[aria-label="First"]',
+    );
+    if (!firstRow) {
+      throw new Error('Missing active tree row');
+    }
+
+    keydown(firstRow, ' ');
+    expect(el.selectedIds).to.deep.equal(['group', 'last', 'other']);
+
+    el.selectedIds = [];
+    clickRow(el, 'First');
+    const lastRow = el.renderRoot.querySelector<HTMLElement>(
+      '.row[aria-label="Last"]',
+    );
+    if (!lastRow) {
+      throw new Error('Missing range target row');
+    }
+    keydown(lastRow, ' ', { shiftKey: true });
+    expect(el.selectedIds).to.deep.equal(['first', 'last']);
+  });
+
+  it('marks checkbox-based multiple selection as multi-selectable', async () => {
+    const el = await fixture<OscdTree>(
+      html`<oscd-tree
+        .data=${selectionData}
+        selectionMode="multiple"
+      ></oscd-tree>`,
+    );
+
+    expect(
+      el.renderRoot
+        .querySelector('[role="tree"]')
+        ?.getAttribute('aria-multiselectable'),
+    ).to.equal('true');
   });
 });
 

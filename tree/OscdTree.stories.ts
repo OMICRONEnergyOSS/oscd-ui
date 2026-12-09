@@ -1,4 +1,4 @@
-import { html } from 'lit';
+import { html, nothing } from 'lit';
 import type { StoryObj } from '@storybook/web-components-vite';
 import { action } from 'storybook/actions';
 import { useArgs } from 'storybook/preview-api';
@@ -26,6 +26,21 @@ type DemoTreeNode = TreeNode & {
 const { args, argTypes, meta } = getStorybookMeta<OscdTree>({
   tagName: 'oscd-tree',
 });
+
+const selectionModeArgTypes = {
+  ...argTypes,
+  selectionMode: {
+    name: 'selectionMode',
+    control: { type: 'inline-radio' as const },
+    options: ['none', 'single', 'multiple', 'multiple-highlight'],
+    description: `| Mode | Behavior |
+| --- | --- |
+| \`none\` | No selection. |
+| \`single\` | One highlighted row; branch clicks expand. |
+| \`multiple\` | Multiple selection with checkboxes; branch clicks expand. |
+| \`multiple-highlight\` | Plain click selects one row; Ctrl/Cmd-click toggles an item; Shift-click replaces selection with the visible range. Branch clicks select; the chevron and arrow keys expand. |`,
+  },
+};
 
 const sampleTree: DemoTreeNode[] = [
   {
@@ -288,7 +303,7 @@ export const Default: StoryObj = {
 };
 
 export const MultipleSelection: StoryObj = {
-  argTypes,
+  argTypes: selectionModeArgTypes,
   args: {
     ...args,
     ['.data']: sampleTree,
@@ -313,7 +328,7 @@ export const MultipleSelection: StoryObj = {
 };
 
 export const SingleSelection: StoryObj = {
-  argTypes,
+  argTypes: selectionModeArgTypes,
   args: {
     ...args,
     ['.data']: sampleTree,
@@ -337,8 +352,39 @@ export const SingleSelection: StoryObj = {
     </div>`,
 };
 
+export const MultipleHighlightSelection: StoryObj = {
+  argTypes: selectionModeArgTypes,
+  args: {
+    ...args,
+    ['.data']: sampleTree,
+    ['.expandedIds']: [
+      'ied:PUB_A',
+      'ap:PUB_A/AP1',
+      'ld:PUB_A/AP1/LD_A',
+      'ied:PUB_B',
+      'ap:PUB_B/AP1',
+      'ld:PUB_B/AP1/LD_B',
+    ],
+    ['.selectedIds']: [],
+    ['.renderItem']: renderDemoItem,
+    selectionMode: 'multiple-highlight',
+  },
+  render: argz =>
+    html`<div style="max-width: 520px;">
+      <oscd-tree
+        selectionMode=${argz['selectionMode']}
+        .data=${argz['.data']}
+        .expandedIds=${argz['.expandedIds']}
+        .selectedIds=${argz['.selectedIds']}
+        .renderItem=${argz['.renderItem']}
+        @selected-ids-changed=${handleSelection}
+        @expanded-ids-changed=${handleExpansion}
+      ></oscd-tree>
+    </div>`,
+};
+
 export const DisabledRows: StoryObj = {
-  argTypes,
+  argTypes: selectionModeArgTypes,
   args: {
     ...args,
     ['.data']: sampleTree,
@@ -363,6 +409,300 @@ export const DisabledRows: StoryObj = {
         @expanded-ids-changed=${handleExpansion}
       ></oscd-tree>
     </div>`,
+};
+
+export const SelectionTransfer: StoryObj = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Transfer selected nodes from a 69-node hierarchy. Ancestor paths are preserved, but unselected descendants are not copied. New siblings are appended in first-transfer order (within one transfer, selection order is used). Copies are deduplicated. Each copy expands the assembled target tree. Removing a target branch removes its transferred descendants and prunes empty ancestor paths. These transfer policies belong to this example, not oscd-tree. Show code includes the complete Storybook recipe; useArgs/updateArgs are Storybook state management and can be replaced with reactive properties in a Lit component.',
+      },
+    },
+  },
+  args: {
+    sourceSelectedIds: [] as string[],
+    targetSelectedIds: [] as string[],
+    transferredIds: [] as string[],
+    sourceExpandedIds: [
+      'ied:PUB_A',
+      'ap:PUB_A/AP1',
+      'ld:PUB_A/AP1/MEAS',
+      'ld:PUB_A/AP1/PROT',
+      'ied:PUB_B',
+    ],
+    targetExpandedIds: [] as string[],
+  },
+  render: argz => {
+    type TransferNode = {
+      id: string;
+      label: string;
+      description: string;
+      kind: 'ied' | 'access-point' | 'l-device' | 'logical-node';
+      children: TransferNode[];
+    };
+
+    const transferOptions: TransferNode[] = ['PUB_A', 'PUB_B', 'PUB_C'].map(
+      (ied): TransferNode => ({
+        id: `ied:${ied}`,
+        label: ied,
+        description: 'Publisher IED',
+        kind: 'ied',
+        children: ['AP1', 'AP2'].map((ap): TransferNode => ({
+          id: `ap:${ied}/${ap}`,
+          label: ap,
+          description: 'Access point',
+          kind: 'access-point',
+          children: ['MEAS', 'PROT'].map((ld): TransferNode => ({
+            id: `ld:${ied}/${ap}/${ld}`,
+            label: ld,
+            description: ld === 'MEAS' ? 'Measurements' : 'Protection',
+            kind: 'l-device',
+            children: (ld === 'MEAS'
+              ? ['LLN0', 'TCTR1', 'TVTR1', 'MMXU1']
+              : ['LLN0', 'PTOC1', 'PTRC1', 'XCBR1']
+            ).map((ln): TransferNode => ({
+              id: `ln:${ied}/${ap}/${ld}/${ln}`,
+              label: ln,
+              description: `${ied} / ${ap} / ${ld}`,
+              kind: 'logical-node',
+              children: [],
+            })),
+          })),
+        })),
+      }),
+    );
+
+    const nodePaths = (
+      nodes: TransferNode[],
+      ancestors: TransferNode[] = [],
+    ): Map<string, TransferNode[]> => {
+      const paths = new Map<string, TransferNode[]>();
+      for (const node of nodes) {
+        const path = [...ancestors, node];
+        paths.set(node.id, path);
+        for (const [id, childPath] of nodePaths(node.children, path)) {
+          paths.set(id, childPath);
+        }
+      }
+      return paths;
+    };
+
+    const buildTransferredTree = (
+      source: TransferNode[],
+      transferredIds: string[],
+    ): TransferNode[] => {
+      const paths = nodePaths(source);
+      const result: TransferNode[] = [];
+      for (const id of transferredIds) {
+        let siblings = result;
+        for (const node of paths.get(id) ?? []) {
+          let copy = siblings.find(sibling => sibling.id === node.id);
+          if (copy === undefined) {
+            copy = { ...node, children: [] };
+            siblings.push(copy);
+          }
+          siblings = copy.children;
+        }
+      }
+      return result;
+    };
+
+    const removeTransferredIds = (
+      source: TransferNode[],
+      transferredIds: string[],
+      removedIds: string[],
+    ): string[] => {
+      const paths = nodePaths(source);
+      const removed = new Set(removedIds);
+      return transferredIds.filter(
+        id => !paths.get(id)?.some(node => removed.has(node.id)),
+      );
+    };
+
+    const expandedNodeIds = (nodes: TransferNode[]): string[] =>
+      nodes.flatMap(node =>
+        node.children.length > 0
+          ? [node.id, ...expandedNodeIds(node.children)]
+          : [],
+      );
+
+    const icons = {
+      ied: 'reportIcon',
+      'access-point': 'lan',
+      'l-device': 'dns',
+      'logical-node': 'article',
+    };
+
+    const renderTransferItem = ({
+      node,
+      selected,
+      active,
+      disabled,
+    }: TreeRenderContext<TransferNode>) =>
+      html`<oscd-tree-item
+        ?selected=${selected}
+        ?active=${active}
+        ?disabled=${disabled}
+      >
+        <oscd-icon slot="start">${icons[node.kind]}</oscd-icon>
+        <span slot="headline">${node.label}</span>
+        <span slot="supporting-text">${node.description}</span>
+      </oscd-tree-item>`;
+
+    const [_, updateArgs] = useArgs();
+    const sourceSelectedIds = (argz['sourceSelectedIds'] as string[]) ?? [];
+    const targetSelectedIds = (argz['targetSelectedIds'] as string[]) ?? [];
+    const transferredIds = (argz['transferredIds'] as string[]) ?? [];
+    const sourceExpandedIds = (argz['sourceExpandedIds'] as string[]) ?? [];
+    const targetExpandedIds = (argz['targetExpandedIds'] as string[]) ?? [];
+    const targetItems = buildTransferredTree(transferOptions, transferredIds);
+
+    const copySelectedToTarget = () => {
+      const nextIds = [...new Set([...transferredIds, ...sourceSelectedIds])];
+      action('copy selected to right')(sourceSelectedIds);
+      updateArgs({
+        transferredIds: nextIds,
+        targetExpandedIds: expandedNodeIds(
+          buildTransferredTree(transferOptions, nextIds),
+        ),
+      });
+    };
+
+    const removeSelectedFromTarget = () => {
+      action('remove selected from right')(targetSelectedIds);
+      updateArgs({
+        transferredIds: removeTransferredIds(
+          transferOptions,
+          transferredIds,
+          targetSelectedIds,
+        ),
+        targetSelectedIds: [],
+      });
+    };
+
+    const instructions = html`<p style="max-width: 880px;">
+      copy nodes to build the right tree with their ancestor paths. only
+      selected nodes are copied; siblings appear in first-transfer order. try
+      copying from pub_b before pub_a, or prot before meas. removing a branch
+      removes its transferred descendants. Tip: Code tab shows how this was
+      done.
+    </p>`;
+
+    const panels = html`<div
+      style="display: flex; align-items: stretch; gap: 16px; flex-wrap: wrap;"
+    >
+      <section>
+        <p>Available (69 nodes; ${sourceSelectedIds.length} selected)</p>
+        <div
+          style="width: 400px; max-width: 100%; height: 480px; overflow: auto; border: 1px solid currentColor; border-radius: 8px;"
+        >
+          <oscd-tree
+            selectionMode="multiple-highlight"
+            .data=${transferOptions}
+            .selectedIds=${sourceSelectedIds}
+            .expandedIds=${sourceExpandedIds}
+            .renderItem=${renderTransferItem}
+            @expanded-ids-changed=${(
+              event: CustomEvent<{ expandedIds: string[] }>,
+            ) => {
+              action('expanded-ids-changed')(event.detail.expandedIds);
+              updateArgs({ sourceExpandedIds: event.detail.expandedIds });
+            }}
+            @selected-ids-changed=${(
+              event: CustomEvent<TreeSelectionChangeEventDetail<TransferNode>>,
+            ) => {
+              action('selected-ids-changed')(event.detail.selectedIds);
+              updateArgs({ sourceSelectedIds: event.detail.selectedIds });
+            }}
+          ></oscd-tree>
+        </div>
+      </section>
+      <div
+        style="display: flex; flex-direction: column; justify-content: center; gap: 8px;"
+      >
+        <button
+          type="button"
+          aria-label="Copy selected options to the right tree"
+          title="Copy selected options to the right tree"
+          ?disabled=${sourceSelectedIds.length === 0}
+          @click=${copySelectedToTarget}
+        >
+          <oscd-icon>arrow_forward</oscd-icon>
+        </button>
+        <button
+          type="button"
+          aria-label="Remove selected options from the right tree"
+          title="Remove selected options from the right tree"
+          ?disabled=${targetSelectedIds.length === 0}
+          @click=${removeSelectedFromTarget}
+        >
+          <oscd-icon>arrow_back</oscd-icon>
+        </button>
+      </div>
+      <section>
+        <p>
+          Transferred (${transferredIds.length} copied;
+          ${targetSelectedIds.length} selected)
+        </p>
+        <div
+          style="width: 400px; max-width: 100%; height: 480px; overflow: auto; border: 1px solid currentColor; border-radius: 8px;"
+        >
+          ${
+            targetItems.length === 0
+              ? html`<p style="padding: 12px;">No options copied yet.</p>`
+              : nothing
+          }
+          <oscd-tree
+            selectionMode="multiple-highlight"
+            .data=${targetItems}
+            .selectedIds=${targetSelectedIds}
+            .expandedIds=${targetExpandedIds}
+            .renderItem=${renderTransferItem}
+            @expanded-ids-changed=${(
+              event: CustomEvent<{ expandedIds: string[] }>,
+            ) => {
+              action('expanded-ids-changed')(event.detail.expandedIds);
+              updateArgs({ targetExpandedIds: event.detail.expandedIds });
+            }}
+            @selected-ids-changed=${(
+              event: CustomEvent<TreeSelectionChangeEventDetail<TransferNode>>,
+            ) => {
+              action('selected-ids-changed')(event.detail.selectedIds);
+              updateArgs({ targetSelectedIds: event.detail.selectedIds });
+            }}
+          ></oscd-tree>
+        </div>
+      </section>
+    </div>`;
+
+    return html`${instructions}${panels}`;
+  },
+};
+
+SelectionTransfer.parameters = {
+  ...SelectionTransfer.parameters,
+  docs: {
+    ...SelectionTransfer.parameters?.['docs'],
+    source: {
+      type: 'code',
+      language: 'ts',
+      transform: (source: string) => `import { html, nothing } from 'lit';
+import type { StoryObj } from '@storybook/web-components-vite';
+import { action } from 'storybook/actions';
+import { useArgs } from 'storybook/preview-api';
+import type {
+  TreeRenderContext,
+  TreeSelectionChangeEventDetail,
+} from '@omicronenergy/oscd-ui/tree/OscdTree.js';
+import '@omicronenergy/oscd-ui/tree/oscd-tree.js';
+import '@omicronenergy/oscd-ui/icon/oscd-icon.js';
+
+export default { title: 'Examples/Tree transfer' };
+
+export const SelectionTransfer: StoryObj = ${source};`,
+    },
+  },
 };
 
 export const UnknownChildren: StoryObj = {
