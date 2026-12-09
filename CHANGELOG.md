@@ -3,6 +3,16 @@
 For the planned `0.1.0` breaking theming changes, see the
 [migration guide](./MIGRATION-0.1.0.md).
 
+## [0.1.5](https://github.com/OMICRONEnergyOSS/oscd-ui/compare/oscd-ui-v0.1.4...oscd-ui-v0.1.5) (2026-12-09)
+
+
+### Features
+
+* ace-editor - expose format() as a public function ([2c6163a](https://github.com/OMICRONEnergyOSS/oscd-ui/commit/2c6163a24ca7e9dfc74498a41e1aefda589115bc))
+* add checkbox menu item ([80a69a6](https://github.com/OMICRONEnergyOSS/oscd-ui/commit/80a69a6ba577b3fc25cb9dcb837c1e6c6be7b323))
+* added split-button, used primarily as button with a side dropdown menu ([67ce73b](https://github.com/OMICRONEnergyOSS/oscd-ui/commit/67ce73b976ce3a635cb303ce16a78613f821faab))
+* oscd-tree - support for multiple selection by highlighting (no checkboxes) ([dd9c464](https://github.com/OMICRONEnergyOSS/oscd-ui/commit/dd9c464525beb9347240a82e5027a03c07dade26))
+
 ## [0.1.4](https://github.com/OMICRONEnergyOSS/oscd-ui/compare/oscd-ui-v0.1.3...oscd-ui-v0.1.4) (2026-11-24)
 
 
