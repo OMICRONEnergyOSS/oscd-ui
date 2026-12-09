@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-sJBDdmOt.js";import{o as t,s as n}from"./OscdItem-nj3g2jk2.js";import{n as r,t as i}from"./OscdMenuItem-Bc_-OQID.js";function a(){return(a=e((()=>{n(),customElements.define(`oscd-icon`,t)})))()}function o(){return(o=e((()=>{r(),customElements.define(`oscd-menu-item`,i)})))()}export{a as n,o as t};
