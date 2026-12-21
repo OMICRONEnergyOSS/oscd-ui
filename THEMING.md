@@ -120,21 +120,37 @@ class PluginRoot extends LitElement {
 
 Set `--oscd-theme-*` on the host or an ancestor. The `:host` mappings
 inherit to descendants; don't repeat them in children. They are a Lit
-`CSSResult`, **not** a document-wide stylesheet. Omit them if you set MD3
-tokens directly; importing them would overwrite those values on the host.
-Missing palette slots use the Solarized reference palette. Check contrast
-with partial palettes: the mappings neither derive colours nor validate
-pairs. Avoid mapping a system role on an element whose component token derives
-from it (CSS cycle).
+`CSSResult`, **not** a document-wide stylesheet. Missing palette slots use the
+Solarized reference palette.
+
+To override one mapped role without replacing the palette mapping, set
+`--override--` followed by the complete MD3 role on the host or an ancestor:
+
+```css
+:root {
+  --override--md-sys-color-surface-container-high: #fff;
+}
+```
+
+The mapper resolves each role from its `--override--md-sys-*` input first,
+then its `--oscd-theme-*` slot, then the Solarized default. A plain inherited
+`--md-sys-*` value is masked when the mapper declares that role on its host;
+the separate override input avoids a self-reference and CSS cycle. If setting
+MD3 roles directly on the mapped host, omit the mapper. Check contrast with
+partial palettes: the mappings neither derive colours nor validate pairs.
+Avoid mapping a system role on an element whose component token derives from
+it (CSS cycle).
 
 ### Material role mapping
 
 `oscd-md3-mappings.ts` implements these **28 roles**: 26 from imported
 Material styles, the snackbar's `error-container`, and `on-secondary` used by
-the shell. When no `--oscd-theme-*` value is inherited, the mapper supplies
-the Solarized reference palette. Without the mapper, components use their
-Material Web baselines. Update the table and mappings if a new role is read;
-this is not the full MD3 scheme. Palette slot meanings are defined in oscd-api.
+the shell. Every mapped role accepts its corresponding
+`--override--md-sys-*` input. When no override or `--oscd-theme-*` value is
+inherited, the mapper supplies the Solarized reference palette. Without the
+mapper, components use their Material Web baselines. Update the table and
+mappings if a new role is read; this is not the full MD3 scheme. Palette slot
+meanings are defined in oscd-api.
 
 | `--md-sys-color-*` role     | `--oscd-theme-*` slot | Solarized default | Foreground/background relationship                           |
 | --------------------------- | --------------------- | ----------------- | ------------------------------------------------------------ |
